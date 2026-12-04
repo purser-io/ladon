@@ -1,0 +1,30 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 0
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Cap,Helvetica Neue,40,&H00FFFFFF,&H00FFFFFF,&H28140F0B,&H00000000,0,0,0,0,100,100,0,0,3,16,0,2,120,120,64,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:05.58,0:00:09.88,Cap,,0,0,0,,{\fad(220,180)}Any Hugging Face client works — just point HF_ENDPOINT at your server
+Dialogue: 0,0:00:10.14,0:00:26.38,Cap,,0,0,0,,{\fad(220,180)}Stock huggingface_hub: whoami, snapshot_download, create_repo, upload_folder
+Dialogue: 0,0:00:26.65,0:00:31.07,Cap,,0,0,0,,{\fad(220,180)}Sign in with a local account — or single sign-on through OpenID Connect
+Dialogue: 0,0:00:31.34,0:00:33.34,Cap,,0,0,0,,{\fad(220,180)}The dashboard shows live repository, storage and download figures
+Dialogue: 0,0:00:33.61,0:00:39.70,Cap,,0,0,0,,{\fad(220,180)}Content-addressed storage: identical weights are stored once, across repos
+Dialogue: 0,0:00:39.97,0:00:41.97,Cap,,0,0,0,,{\fad(220,180)}Models, datasets and spaces live side by side, public or private
+Dialogue: 0,0:00:42.24,0:00:49.59,Cap,,0,0,0,,{\fad(220,180)}Filter by type, or search across every repository
+Dialogue: 0,0:00:49.86,0:00:52.26,Cap,,0,0,0,,{\fad(220,180)}Every file with its size — large weights go through the Git LFS protocol
+Dialogue: 0,0:00:52.53,0:00:56.56,Cap,,0,0,0,,{\fad(220,180)}Copy-ready snippets for Python, the hf CLI and git
+Dialogue: 0,0:00:56.83,0:01:01.48,Cap,,0,0,0,,{\fad(220,180)}Admins grant per-repository access to groups
+Dialogue: 0,0:01:01.75,0:01:05.66,Cap,,0,0,0,,{\fad(220,180)}It also serves Debian and Ubuntu packages, with GPG-signed indexes
+Dialogue: 0,0:01:05.93,0:01:13.24,Cap,,0,0,0,,{\fad(220,180)}Upload .deb files and point apt at it — one line per machine
+Dialogue: 0,0:01:13.51,0:01:17.68,Cap,,0,0,0,,{\fad(220,180)}Pull-through caches mirror huggingface.co or an Ubuntu archive on demand
+Dialogue: 0,0:01:17.95,0:01:22.11,Cap,,0,0,0,,{\fad(220,180)}Air-gapped transfer: export delta bundles, carry them across, import
+Dialogue: 0,0:01:22.38,0:01:26.14,Cap,,0,0,0,,{\fad(220,180)}Single sign-on presets for Keycloak, Authentik or any OIDC provider
+Dialogue: 0,0:01:26.41,0:01:34.18,Cap,,0,0,0,,{\fad(220,180)}Users, groups and scoped API tokens decide who can read, write or delete
+Dialogue: 0,0:01:34.45,0:01:40.39,Cap,,0,0,0,,{\fad(220,180)}Make it yours: name, logo, accent colour and three built-in themes
+Dialogue: 0,0:01:40.66,0:01:46.23,Cap,,0,0,0,,{\fad(220,180)}Light or dark, per user

@@ -1,0 +1,25 @@
+apiVersion: v2
+name: ladon
+description: >-
+  Self-hosted artifact server with a HuggingFace Hub compatible API, APT
+  repositories, pull-through caches, OIDC single sign-on and air-gapped
+  export/import. Ships a React web UI in the same container.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+kubeVersion: ">=1.25.0-0"
+home: https://github.com/purser-io/ladon
+sources:
+  - https://github.com/purser-io/ladon
+keywords:
+  - huggingface
+  - artifact-repository
+  - apt
+  - model-registry
+  - oidc
+maintainers:
+  - name: Ladon maintainers
+    url: https://github.com/purser-io/ladon
+annotations:
+  artifacthub.io/category: storage
+  artifacthub.io/license: PolyForm-Noncommercial-1.0.0

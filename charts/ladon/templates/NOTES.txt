@@ -1,0 +1,36 @@
+{{ .Chart.Name }} {{ .Chart.Version }} (app {{ .Chart.AppVersion }}) installed as release "{{ .Release.Name }}".
+
+1. Reach the web UI and API
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+   http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
+{{- end }}
+{{- else }}
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "ladon.fullname" . }} 8080:{{ .Values.service.port }}
+   open http://localhost:8080
+{{- end }}
+
+2. Sign in as "{{ .Values.config.adminUser }}" with the bootstrap password:
+   kubectl -n {{ .Release.Namespace }} get secret {{ include "ladon.secretName" . }} -o jsonpath='{.data.admin-password}' | base64 -d; echo
+
+3. Point HuggingFace clients at it:
+   export HF_ENDPOINT={{ if .Values.config.publicUrl }}{{ .Values.config.publicUrl }}{{ else }}http://localhost:8080{{ end }}
+   hf auth login          # paste an API token created under Settings > API tokens
+{{- if not .Values.config.publicUrl }}
+
+WARNING: config.publicUrl is empty. Large-file upload links and the OIDC
+redirect URI are built from it; set it to the URL users reach the server on.
+{{- end }}
+{{- if and (gt (int .Values.replicaCount) 1) (not (has "ReadWriteMany" .Values.persistence.accessModes)) (ne .Values.storage.backend "s3") }}
+
+WARNING: replicaCount is {{ .Values.replicaCount }} but the data volume is not ReadWriteMany.
+Use an RWX storage class with storage.backend=nfs, or move blobs to S3.
+{{- end }}
+{{- if and .Values.caCertificates.enabled (not .Values.caCertificates.certificates) (not .Values.externalSecrets.ca.enabled) (not .Values.caCertificates.existingSecret) }}
+
+Custom CA certificates: create a Secret named "{{ include "ladon.caSecretName" . }}" with
+one PEM file per key and it is picked up live, no restart needed.
+{{- end }}
+
+Single sign-on (Keycloak/Authentik), remotes, APT repositories and
+air-gapped transfer are configured by an administrator in the web UI.

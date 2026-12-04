@@ -1,0 +1,246 @@
+# Generated from k8s/base with: kubectl kustomize k8s/base > k8s/all-in-one.yaml
+# Edit the base/overlays, not this file.
+apiVersion: v1
+automountServiceAccountToken: false
+kind: ServiceAccount
+metadata:
+  labels:
+    app: ladon
+  name: ladon-sa
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  labels:
+    app: ladon
+  name: ladon-role
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app: ladon
+  name: ladon-rolebinding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ladon-role
+subjects:
+- kind: ServiceAccount
+  name: ladon-sa
+---
+apiVersion: v1
+data:
+  CORS_ALLOW_ORIGIN: '*'
+  HF_ALLOW_ANONYMOUS_READ: "true"
+  HF_CA_CERTS: /etc/ladon/ca
+  HF_EXPORT_SPLIT_BYTES: "4294967296"
+  HF_GC_GRACE: 24h
+  HF_GC_INTERVAL: 24h
+  HF_HOST: 0.0.0.0
+  HF_LFS_THRESHOLD: "1048576"
+  HF_PORT: "8080"
+  HF_PUBLIC_URL: https://ladon.example.com
+  HF_S3_BUCKET: ""
+  HF_S3_ENDPOINT: ""
+  HF_S3_PREFIX: ""
+  HF_S3_REGION: us-east-1
+  HF_STORAGE_BACKEND: local
+  HF_STORAGE_DIR: /data
+  HF_STORAGE_REQUIRE_MOUNT: "false"
+  JWT_EXPIRY: 24h
+kind: ConfigMap
+metadata:
+  labels:
+    app: ladon
+  name: ladon-config
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  labels:
+    app: ladon
+  name: ladon-secrets
+stringData:
+  admin-password: admin123
+  jwt-secret: change-me-generate-with-openssl-rand-hex-32
+  s3-access-key: ""
+  s3-secret-key: ""
+type: Opaque
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app: ladon
+  name: ladon
+spec:
+  ports:
+  - appProtocol: http
+    name: http
+    port: 8080
+    targetPort: http
+  selector:
+    app: ladon
+  type: ClusterIP
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  labels:
+    app: ladon
+  name: ladon-pvc
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: ladon
+  name: ladon
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ladon
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      annotations:
+        prometheus.io/path: /metrics
+        prometheus.io/port: "8080"
+        prometheus.io/scrape: "true"
+      labels:
+        app: ladon
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - env:
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              key: jwt-secret
+              name: ladon-secrets
+        - name: HF_ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: admin-password
+              name: ladon-secrets
+        - name: HF_S3_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              key: s3-access-key
+              name: ladon-secrets
+              optional: true
+        - name: HF_S3_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              key: s3-secret-key
+              name: ladon-secrets
+              optional: true
+        envFrom:
+        - configMapRef:
+            name: ladon-config
+        image: ladon:latest
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 30
+        name: ladon
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: "2"
+            memory: 2Gi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 24
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /data
+          name: data
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /etc/ladon/ca
+          name: ca-certs
+          readOnly: true
+      securityContext:
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: ladon-sa
+      terminationGracePeriodSeconds: 60
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: ladon-pvc
+      - emptyDir: {}
+        name: tmp
+      - name: ca-certs
+        secret:
+          optional: true
+          secretName: ladon-ca
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  labels:
+    app: ladon
+  name: ladon
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: ladon.example.com
+    http:
+      paths:
+      - backend:
+          service:
+            name: ladon
+            port:
+              name: http
+        path: /
+        pathType: Prefix
+  tls:
+  - hosts:
+    - ladon.example.com
+    secretName: ladon-tls

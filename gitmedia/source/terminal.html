@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><style>
+body{display:flex;align-items:center;justify-content:center}
+.term{width:1400px;height:740px;background:#11141c;border:1px solid #262c3a;border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.5);overflow:hidden;display:flex;flex-direction:column}
+.bar{height:44px;background:#181c27;display:flex;align-items:center;padding:0 18px;gap:9px;border-bottom:1px solid #262c3a}
+.dot{width:13px;height:13px;border-radius:50%}
+.bar span{margin-left:14px;color:#8a93a6;font-size:16px}
+pre{margin:0;padding:24px 30px;font-family:"DejaVu Sans Mono",monospace;font-size:20px;line-height:1.62;color:#d6dbe6;white-space:pre-wrap;flex:1}
+.p{color:#7ee2a8}.o{color:#9aa3b5}.s{color:#f2c879}.k{color:#8fb8ff}
+.cur{display:inline-block;width:11px;height:22px;background:#d6dbe6;vertical-align:-4px;animation:b 1s steps(1) infinite}
+@keyframes b{50%{opacity:0}}
+</style></head><body>
+<div class="term"><div class="bar"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div><span>python3 — huggingface_hub 0.36</span></div><pre id="t"></pre></div>
+<script>
+const steps=[
+ ['$ ','export HF_ENDPOINT=http://localhost:8080'],
+ ['$ ','export HF_TOKEN=hf_••••••••••••••••'],
+ ['$ ','python3'],
+ ['>>> ','from huggingface_hub import HfApi, snapshot_download',1],
+ ['>>> ','api = HfApi()'],
+ ['>>> ','api.whoami()["name"]'],
+ ['',"'admin'"],
+ ['>>> ','path = snapshot_download("ml-research/yolo-v8-drone")'],
+ ['>>> ','api.create_repo("admin/yolo-v8-drone-edge")'],
+ ['',"RepoUrl('http://localhost:8080/admin/yolo-v8-drone-edge')"],
+ ['>>> ','api.upload_folder(folder_path=path, repo_id="admin/yolo-v8-drone-edge")'],
+ ['',"CommitInfo(oid='0d71d29b8509…', commit_message='Upload folder using huggingface_hub')"],
+ ['>>> ','api.list_repo_files("admin/yolo-v8-drone-edge")'],
+ ['',"['README.md', 'config.json', 'generation_config.json',\n 'model-00002-of-00002.safetensors', 'model.safetensors', 'tokenizer.json']"],
+];
+const el=document.getElementById('t');let html='';
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const render=(extra)=>{el.innerHTML=html+(extra||'')+'<span class="cur"></span>'};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+ window.__stage=0;render();await wait(600);
+ for(const [pr,txt,stage] of steps){
+  if(stage) window.__stage=stage;
+  if(pr===''){html+=`<span class="o">${esc(txt)}</span>\n`;render();await wait(700);continue;}
+  const p=`<span class="p">${esc(pr)}</span>`;
+  for(let i=1;i<=txt.length;i++){render(p+esc(txt.slice(0,i)));await wait(txt.length>40?22:34);}
+  html+=p+esc(txt)+'\n';render();await wait(pr==='$ '?350:500);
+ }
+ await wait(2200);window.__done=true;
+})();
+</script></body></html>

@@ -1,0 +1,57 @@
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary, built with `go test -c`
+*.test
+
+# Output of the go coverage tool
+*.out
+
+# Dependency directories (remove the comment below to ignore it)
+# go.mod
+# go.sum
+
+# Go workspace file
+go.work
+
+# Binary output (anchored: a bare name would also match cmd/ladon)
+/ladon
+
+# Data directories
+ladon-data/
+*.data/
+tmp/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Environment files (contains secrets)
+.env
+
+# Test coverage
+coverage.out
+coverage.html
+
+# Docker volumes
+docker-compose.override.yml
+
+# Repository layout
+node_modules/
+frontend/dist/
+storage/
+gitmedia/work/
+.omo/

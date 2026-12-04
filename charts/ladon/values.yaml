@@ -1,0 +1,268 @@
+# Default values for ladon.
+# Every setting is documented inline; the README has worked examples.
+
+## Number of pods. More than one requires persistence.accessModes to be
+## ReadWriteMany (EFS/NFS/CephFS) with storage.backend=nfs, or blobs on S3,
+## and the same JWT secret everywhere (the chart does this). See the README.
+replicaCount: 1
+
+image:
+  repository: ladon
+  ## Defaults to the chart's appVersion when empty.
+  tag: ""
+  ## Pin by digest instead of tag (sha256:...). Takes precedence over tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+## Application configuration rendered into a ConfigMap (HF_* environment).
+config:
+  ## Externally reachable base URL (the Ingress URL). LFS upload links and
+  ## the OIDC redirect URI are built from it. REQUIRED for real use.
+  publicUrl: ""
+  ## Anonymous users may read public repositories.
+  allowAnonymousRead: true
+  ## CORS origin allowed to call the API; "*" or the UI origin.
+  corsAllowOrigin: "*"
+  ## Lifetime of UI/API session tokens (Go duration).
+  jwtExpiry: 24h
+  ## Files larger than this (bytes) go through git-lfs.
+  lfsThreshold: 1048576
+  ## Bootstrap administrator user name (password: see secrets.adminPassword).
+  adminUser: admin
+  gc:
+    ## How often unreferenced blobs are collected. Empty disables scheduled
+    ## collection (manual runs from the UI/API still work).
+    interval: 24h
+    ## Minimum blob age before collection may delete it.
+    grace: 24h
+  ## Default part size (bytes) for air-gapped export bundles.
+  exportSplitBytes: "4294967296"
+  ## How often scheduled remote syncs are checked ("0" disables the scheduler).
+  syncTick: 1m
+  ## Any additional environment variables (plain values).
+  extraEnv: {}
+    # HF_LOG_LEVEL: debug
+  ## Additional env entries with full valueFrom support.
+  extraEnvFrom: []
+    # - name: HF_S3_SESSION_TOKEN
+    #   valueFrom: { secretKeyRef: { name: aws, key: token } }
+
+## Where blobs live. Metadata (users, repositories, indexes) is always on
+## the persistent volume.
+storage:
+  ## local  - blobs on the persistent volume (single writer or RWX volume)
+  ## nfs    - same as local but the pod refuses to start if the volume is not
+  ##          a real mount; use with ReadWriteMany claims and several replicas
+  ## s3     - blobs in an S3 bucket (AWS, MinIO, Ceph RGW); the volume then
+  ##          holds metadata plus a bounded blob cache and can be small
+  backend: local
+  ## Refuse to start unless the data directory is a mount point (nfs backend
+  ## sets this automatically; override here if needed).
+  requireMount: null
+  s3:
+    bucket: ""
+    region: us-east-1
+    ## Host[:port] without scheme for non-AWS endpoints (MinIO, Ceph).
+    endpoint: ""
+    prefix: ""
+    useSSL: true
+    ## Path-style addressing (required by most MinIO/Ceph setups).
+    pathStyle: false
+    ## Credentials: leave empty to use the AWS credential chain, e.g. an
+    ## IAM role bound to the service account (IRSA), see serviceAccount.annotations.
+    ## Static keys go in secrets.s3AccessKey / secrets.s3SecretKey.
+    cache:
+      ## Per-pod local cache of recently read blobs on an emptyDir.
+      enabled: true
+      maxBytes: "10737418240"
+      sizeLimit: 20Gi
+      cacheReads: true
+
+## Persistent volume for metadata (and blobs with the local/nfs backends).
+persistence:
+  enabled: true
+  ## Use an existing PersistentVolumeClaim instead of creating one.
+  existingClaim: ""
+  ## Storage class; empty uses the cluster default.
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 100Gi
+  annotations: {}
+
+## Secrets: JWT signing key, bootstrap admin password, optional S3 keys.
+secrets:
+  ## Create the Secret from the values below. Set to false when the Secret
+  ## is provided by other means (existingSecret or externalSecrets).
+  create: true
+  ## Name of an existing Secret with keys jwt-secret, admin-password and
+  ## optionally s3-access-key / s3-secret-key.
+  existingSecret: ""
+  ## Random values are generated and kept across upgrades when left empty.
+  jwtSecret: ""
+  adminPassword: ""
+  s3AccessKey: ""
+  s3SecretKey: ""
+
+## Extra certificate authorities trusted for outbound TLS (remotes, S3,
+## OIDC, webhooks). Mounted from a Secret and reloaded live when it changes.
+caCertificates:
+  enabled: true
+  ## Existing Secret whose keys are PEM files. Defaults to <fullname>-ca,
+  ## which externalSecrets.ca or the inline certificates below can populate.
+  existingSecret: ""
+  ## Inline PEM certificates rendered into the Secret (key = file name).
+  certificates: {}
+    # corporate-root.crt: |
+    #   -----BEGIN CERTIFICATE-----
+    #   ...
+    #   -----END CERTIFICATE-----
+
+## External Secrets Operator (https://external-secrets.io) integration.
+## Creates ExternalSecret resources that populate the application Secret
+## and/or the CA Secret from your secret backend. Requires the ESO CRDs.
+externalSecrets:
+  enabled: false
+  apiVersion: external-secrets.io/v1
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: ""
+  app:
+    enabled: true
+    ## Entries of spec.data for the application Secret. Keys must be
+    ## jwt-secret, admin-password and optionally s3-access-key, s3-secret-key.
+    data:
+      - secretKey: jwt-secret
+        remoteRef: { key: ladon/app, property: jwt-secret }
+      - secretKey: admin-password
+        remoteRef: { key: ladon/app, property: admin-password }
+  ca:
+    enabled: false
+    ## Each entry becomes one PEM file under /etc/ladon/ca.
+    data: []
+      # - secretKey: corporate-root.crt
+      #   remoteRef: { key: pki/corporate-root, property: certificate }
+
+serviceAccount:
+  create: true
+  name: ""
+  ## e.g. eks.amazonaws.com/role-arn for IRSA with the S3 backend.
+  annotations: {}
+  automountServiceAccountToken: false
+## Creates an empty Role/RoleBinding so the ServiceAccount has an explicit
+## permission set (the server never calls the Kubernetes API).
+rbac:
+  create: true
+
+service:
+  type: ClusterIP
+  port: 8080
+  annotations: {}
+  ## Only for type LoadBalancer / NodePort.
+  nodePort: null
+  loadBalancerIP: ""
+
+ingress:
+  enabled: false
+  className: nginx
+  ## Model files are large; the nginx annotations lift the size and timeout caps.
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+  hosts:
+    - host: ladon.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+    # - secretName: ladon-tls
+    #   hosts: [ladon.example.com]
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+
+## Prometheus scraping: pod annotations and/or a ServiceMonitor.
+metrics:
+  enabled: true
+  podAnnotations: true
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    scrapeTimeout: 10s
+    labels: {}
+    namespace: ""
+
+## Restrict traffic to the pods. Egress stays open: the server talks to
+## upstream remotes, S3 and the identity provider.
+networkPolicy:
+  enabled: false
+  ## Additional "from" selectors allowed to reach the HTTP port. Empty
+  ## allows any source (the Ingress controller must be able to connect).
+  ingressFrom: []
+    # - namespaceSelector:
+    #     matchLabels: { kubernetes.io/metadata.name: ingress-nginx }
+
+podDisruptionBudget:
+  ## Only meaningful with replicaCount > 1.
+  enabled: false
+  minAvailable: 1
+
+## Rolling updates with one replica on a ReadWriteOnce volume cannot run two
+## pods at once; set type to Recreate in that case.
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
+probes:
+  startup:
+    periodSeconds: 5
+    failureThreshold: 24
+  readiness:
+    periodSeconds: 10
+  liveness:
+    periodSeconds: 30
+
+## The image runs as Chainguard's nonroot user (65532) with no shell.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+## Scratch space for uploads in flight.
+tmpVolume:
+  sizeLimit: 10Gi
+
+terminationGracePeriodSeconds: 60
+priorityClassName: ""
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+extraVolumes: []
+extraVolumeMounts: []

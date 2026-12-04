@@ -1,0 +1,24 @@
+# Blobs on S3 (MinIO-style endpoint), two replicas, small metadata volume.
+replicaCount: 2
+config:
+  publicUrl: https://ladon.example.com
+storage:
+  backend: s3
+  s3:
+    bucket: ladon
+    endpoint: minio.minio.svc:9000
+    useSSL: false
+    pathStyle: true
+secrets:
+  s3AccessKey: minio
+  s3SecretKey: minio123
+persistence:
+  size: 20Gi
+  accessModes: [ReadWriteMany]
+podDisruptionBudget:
+  enabled: true
+ingress:
+  enabled: true
+  tls:
+    - secretName: ladon-tls
+      hosts: [ladon.example.com]

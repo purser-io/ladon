@@ -1,0 +1,11 @@
+/ladon
+data/
+storage/
+frontend/node_modules/
+frontend/dist/
+k8s/
+docs/
+*.md
+.github/
+charts/
+dist/

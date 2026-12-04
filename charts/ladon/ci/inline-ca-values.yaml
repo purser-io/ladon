@@ -1,0 +1,13 @@
+# Inline CA certificate and an existing claim, single replica with Recreate.
+config:
+  publicUrl: http://ladon.local
+strategy:
+  type: Recreate
+persistence:
+  existingClaim: my-claim
+caCertificates:
+  certificates:
+    lab-root.crt: |
+      -----BEGIN CERTIFICATE-----
+      MIIBszCCAVmgAwIBAgIUQ6oG4N0G8Q5a1d6+Y7E8qjN9a9EwCgYIKoZIzj0EAwIw
+      -----END CERTIFICATE-----

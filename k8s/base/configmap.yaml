@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ladon-config
+data:
+  HF_STORAGE_DIR: /data
+  HF_HOST: "0.0.0.0"
+  HF_PORT: "8080"
+  # Set to the public URL served by the Ingress so LFS upload links resolve.
+  HF_PUBLIC_URL: https://ladon.example.com
+  HF_ALLOW_ANONYMOUS_READ: "true"
+  CORS_ALLOW_ORIGIN: "*"
+  JWT_EXPIRY: 24h
+  HF_LFS_THRESHOLD: "1048576"
+  # Blob backend: local (PVC), nfs (set the PVC to an EFS/NFS storage class
+  # and keep the mount check on) or s3 (fill HF_S3_* and the secret keys).
+  HF_STORAGE_BACKEND: local
+  HF_STORAGE_REQUIRE_MOUNT: "false"
+  HF_S3_BUCKET: ""
+  HF_S3_REGION: us-east-1
+  HF_S3_ENDPOINT: ""
+  HF_S3_PREFIX: ""
+  # Garbage collection of unreferenced blobs: interval (empty = manual only)
+  # and minimum blob age before deletion.
+  HF_GC_INTERVAL: "24h"
+  HF_GC_GRACE: "24h"
+  # Extra CA certificates (PEM files) trusted for outbound TLS; mounted from
+  # the optional ladon-ca Secret.
+  HF_CA_CERTS: /etc/ladon/ca
+  # Default part size for export bundles.
+  HF_EXPORT_SPLIT_BYTES: "4294967296"

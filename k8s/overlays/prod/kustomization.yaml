@@ -1,0 +1,74 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: production
+resources:
+  - ../../base
+
+images:
+  - name: ladon
+    newTag: v1.0.0
+
+# Replace the placeholder secret with real values at deploy time, e.g.
+#   kustomize edit set ... or keep the secret out of git entirely and use
+#   an external secrets operator. The literals below are intentionally
+#   invalid so a deploy without overriding them fails loudly.
+secretGenerator:
+  - name: ladon-secrets
+    behavior: replace
+    literals:
+      - jwt-secret=REPLACE_ME
+      - admin-password=REPLACE_ME
+
+patches:
+  - target:
+      kind: Deployment
+      name: ladon
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Always
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            memory: 1Gi
+            cpu: 500m
+          limits:
+            memory: 8Gi
+            cpu: "4"
+      - op: replace
+        path: /spec/template/spec/terminationGracePeriodSeconds
+        value: 120
+  - target:
+      kind: ConfigMap
+      name: ladon-config
+    patch: |-
+      - op: replace
+        path: /data/HF_ALLOW_ANONYMOUS_READ
+        value: "false"
+  - target:
+      kind: PersistentVolumeClaim
+      name: ladon-pvc
+    patch: |-
+      - op: replace
+        path: /spec/resources/requests/storage
+        value: 500Gi
+      # Two replicas share the volume: it must be ReadWriteMany (EFS/NFS).
+      - op: replace
+        path: /spec/accessModes
+        value: [ReadWriteMany]
+  - target:
+      kind: ConfigMap
+      name: ladon-config
+    patch: |-
+      - op: replace
+        path: /data/HF_STORAGE_BACKEND
+        value: nfs
+      - op: replace
+        path: /data/HF_STORAGE_REQUIRE_MOUNT
+        value: "true"
+
+replicas:
+  - name: ladon
+    count: 2

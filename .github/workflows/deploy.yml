@@ -1,0 +1,40 @@
+name: Deploy
+
+# Manual deployment of a kustomize overlay. Requires a KUBECONFIG secret
+# holding a kubeconfig for the target cluster, and that the image tag used by
+# the overlay has been published by the Release workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      overlay:
+        description: Overlay to apply
+        required: true
+        default: staging
+        type: choice
+        options: [dev, staging, prod]
+      image_tag:
+        description: Image tag to deploy (overrides the overlay default)
+        required: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.overlay }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-kubectl@v4
+      - name: Configure cluster access
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG }}" > ~/.kube/config
+          chmod 600 ~/.kube/config
+      - name: Apply overlay
+        working-directory: k8s/overlays/${{ inputs.overlay }}
+        run: |
+          if [ -n "${{ inputs.image_tag }}" ]; then
+            kubectl kustomize . | sed "s|ladon:[A-Za-z0-9._-]*|ghcr.io/${{ github.repository }}:${{ inputs.image_tag }}|" | kubectl apply -f -
+          else
+            kubectl apply -k .
+          fi
+      - name: Wait for rollout
+        run: kubectl rollout status deployment/ladon --timeout=300s -n "$(kubectl kustomize k8s/overlays/${{ inputs.overlay }} | awk '/^  namespace:/{print $2; exit}')"

@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"></head><body>
+<div class="wrap" id="w"></div>
+<script>
+const DB='<svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke="#0b0d12" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>';
+if(!location.search.includes('hold')){
+document.getElementById('w').innerHTML=`
+<div class="logo in">${DB}</div>
+<h1 class="in" style="animation-delay:.15s">Ladon</h1>
+<p class="sub in" style="animation-delay:.4s">A self-hosted Hugging Face Hub for models, datasets and spaces,<br>plus APT packages, on your own infrastructure.</p>
+<div class="pills">${['Hub-compatible API','Git LFS uploads','Pull-through caches','Air-gapped transfer','OIDC single sign-on'].map((t,i)=>`<span class="pill in" style="animation-delay:${.8+i*.12}s">${t}</span>`).join('')}</div>`;
+setTimeout(()=>window.__done=true,4600);}
+</script></body></html>

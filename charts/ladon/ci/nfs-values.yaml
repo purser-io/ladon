@@ -1,0 +1,29 @@
+# Shared NFS/EFS volume, three replicas, External Secrets for everything.
+replicaCount: 3
+config:
+  publicUrl: https://ladon.example.com
+  allowAnonymousRead: false
+storage:
+  backend: nfs
+persistence:
+  storageClass: efs
+  accessModes: [ReadWriteMany]
+  size: 1Ti
+externalSecrets:
+  enabled: true
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: vault
+  ca:
+    enabled: true
+    data:
+      - secretKey: corporate-root.crt
+        remoteRef: { key: pki/corporate-root, property: certificate }
+metrics:
+  serviceMonitor:
+    enabled: true
+networkPolicy:
+  enabled: true
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels: { kubernetes.io/metadata.name: ingress-nginx }

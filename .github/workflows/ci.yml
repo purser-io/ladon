@@ -1,0 +1,166 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  backend:
+    name: Go build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Format check
+        run: test -z "$(gofmt -l cmd internal pkg)" || (gofmt -l cmd internal pkg && exit 1)
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race -coverprofile=coverage.out ./...
+      - name: Build
+        run: go build -o ladon ./cmd/ladon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ladon-linux-amd64
+          path: ladon
+
+  s3-backend:
+    name: Go suite on the S3 backend (MinIO)
+    runs-on: ubuntu-latest
+    services:
+      minio:
+        image: minio/minio:latest
+        env:
+          MINIO_ROOT_USER: minioadmin
+          MINIO_ROOT_PASSWORD: minioadmin
+        ports: ["9000:9000"]
+        options: >-
+          --health-cmd "curl -f http://localhost:9000/minio/health/live"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Test storage/s3 and the HTTP suite against MinIO
+        env:
+          HF_TEST_S3_ENDPOINT: localhost:9000
+          HF_TEST_S3_ACCESS_KEY: minioadmin
+          HF_TEST_S3_SECRET_KEY: minioadmin
+        run: go test -count=1 ./internal/storage/s3/ ./internal/server/
+
+  frontend:
+    name: Web UI typecheck, test and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+      - run: npm run build
+
+  e2e:
+    name: huggingface_hub end-to-end
+    runs-on: ubuntu-latest
+    needs: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ladon-linux-amd64
+          path: .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install huggingface_hub
+      - name: Start server
+        run: |
+          chmod +x ladon
+          HF_STORAGE_DIR=/tmp/ladon-data JWT_SECRET=ci-secret HF_ADMIN_PASSWORD=admin123 \
+            ./ladon > /tmp/ladon.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:8080/health > /dev/null && break
+            sleep 1
+          done
+      - name: Run client checks
+        run: HF_ENDPOINT=http://localhost:8080 python3 scripts/e2e_huggingface.py
+      - name: Server log
+        if: always()
+        run: cat /tmp/ladon.log
+
+  docker:
+    name: Container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: ladon:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test image
+        run: |
+          docker run -d --name art -p 8080:8080 --read-only --tmpfs /tmp -v art-data:/data \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -e JWT_SECRET=ci -e HF_ADMIN_PASSWORD=admin123 ladon:ci
+          for i in $(seq 1 30); do curl -sf http://localhost:8080/health && break; sleep 1; done
+          curl -sf http://localhost:8080/ | grep -qi '<div id="root"' || (docker logs art; exit 1)
+          # Runs as the unprivileged nonroot user and the built-in health check passes.
+          test "$(docker inspect --format '{{.Config.User}}' ladon:ci)" = "65532"
+          docker exec art /app/ladon healthcheck
+          docker rm -f art
+      - name: Scan image for vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ladon:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+
+  helm:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Install kubeconform
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz
+          sudo mv kubeconform /usr/local/bin/
+      - name: Lint
+        run: make helm-lint
+      - name: Render and validate
+        run: make helm-template
+
+  kubernetes:
+    name: Kubernetes manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-kubectl@v4
+      - name: Render base and overlays
+        run: |
+          kubectl kustomize k8s/base > /tmp/base.yaml
+          for o in dev staging prod; do kubectl kustomize k8s/overlays/$o > /dev/null; done
+      - name: all-in-one.yaml is up to date
+        run: |
+          tail -n +3 k8s/all-in-one.yaml | diff - /tmp/base.yaml \
+            || (echo "Regenerate with: kubectl kustomize k8s/base > k8s/all-in-one.yaml (keep the header comment)" && exit 1)

@@ -1,0 +1,123 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ladon
+spec:
+  # More than one replica needs HF_STORAGE_DIR on a ReadWriteMany volume
+  # (EFS/NFS) and the same JWT_SECRET everywhere; the server coordinates
+  # writers with lock files on that volume. With a ReadWriteOnce volume
+  # keep replicas at 1 and switch the strategy to Recreate.
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: ladon
+  template:
+    metadata:
+      labels:
+        app: ladon
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      serviceAccountName: ladon-sa
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # The image is built on Chainguard's Wolfi "static" base, which ships
+        # a single unprivileged user: nonroot (65532).
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ladon
+          image: ladon:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          envFrom:
+            - configMapRef:
+                name: ladon-config
+          env:
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: ladon-secrets
+                  key: jwt-secret
+            - name: HF_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ladon-secrets
+                  key: admin-password
+            - name: HF_S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ladon-secrets
+                  key: s3-access-key
+                  optional: true
+            - name: HF_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ladon-secrets
+                  key: s3-secret-key
+                  optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+            # Extra certificate authorities for outbound TLS (remotes, S3,
+            # OIDC). Populate the ladon-ca Secret, e.g. with External
+            # Secrets (see k8s/addons/external-secrets). Changes are picked
+            # up live; no restart needed.
+            - name: ca-certs
+              mountPath: /etc/ladon/ca
+              readOnly: true
+          resources:
+            requests:
+              memory: 256Mi
+              cpu: 100m
+            limits:
+              memory: 2Gi
+              cpu: "2"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: ladon-pvc
+        - name: tmp
+          emptyDir: {}
+        - name: ca-certs
+          secret:
+            secretName: ladon-ca
+            optional: true
+      terminationGracePeriodSeconds: 60

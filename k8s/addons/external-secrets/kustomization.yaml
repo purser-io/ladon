@@ -1,0 +1,21 @@
+# Manage the application's secrets with External Secrets Operator
+# (https://external-secrets.io) instead of the placeholder secret.yaml.
+#
+# Use it from an overlay:
+#   resources:
+#     - ../../base
+#     - ../../addons/external-secrets
+#   patches:            # drop the placeholder Secret from the base
+#     - target: { kind: Secret, name: ladon-secrets }
+#       patch: |-
+#         $patch: delete
+#         apiVersion: v1
+#         kind: Secret
+#         metadata: { name: ladon-secrets }
+#
+# Requires the ESO CRDs and a (Cluster)SecretStore named in secret-store.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - externalsecret-ca.yaml
+  - externalsecret-app.yaml
