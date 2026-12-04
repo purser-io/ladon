@@ -51,7 +51,7 @@ docker-compose.override.yml
 
 # Repository layout
 node_modules/
-frontend/dist/
-storage/
-gitmedia/work/
+/frontend/dist/
+/storage/
+/gitmedia/work/
 .omo/
