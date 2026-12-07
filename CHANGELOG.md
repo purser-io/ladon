@@ -154,6 +154,12 @@
   enforced on reads of private repositories and on all writes and deletes
 
 ### Fixed
+- Data races between background jobs (remote syncs, dependency fetches,
+  mirror imports, air-gap exports and imports) and the API responses that
+  start them; the response could carry a half-updated status
+- The container image installs Trivy from the upstream release (pinned by
+  version and checksum) instead of Wolfi's lagging package, which carried
+  known-vulnerable dependencies; `golang.org/x/net` bumped to v0.62.0
 - JWT signatures were never verified; any token with a valid-looking payload
   was accepted
 - Blobs were hashed with SHA3-256 but labelled sha256

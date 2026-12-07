@@ -163,6 +163,8 @@ func (s *Syncer) Start(name, trigger string) (*Report, error) {
 	}
 	rep := &Report{Remote: name, Trigger: trigger, Running: true, StartedAt: time.Now().UTC(), Phase: "starting"}
 	s.running[name] = rep
+	// Snapshot for the caller before the goroutine can start mutating rep.
+	out := *rep
 	s.mu.Unlock()
 	s.persist(rep)
 	go func() {
@@ -173,7 +175,6 @@ func (s *Syncer) Start(name, trigger string) (*Report, error) {
 		}()
 		s.run(cfg, rep)
 	}()
-	out := *rep
 	return &out, nil
 }
 
