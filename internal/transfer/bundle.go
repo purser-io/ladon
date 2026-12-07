@@ -250,6 +250,8 @@ func (m *Manager) Export(p ExportParams) (*Job, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Snapshot for the caller before the goroutine can start mutating job.
+	snapshot := *job
 	go func() {
 		defer release()
 		bundle, err := m.runExport(context.Background(), job, dest, sink, p)
@@ -263,7 +265,7 @@ func (m *Manager) Export(p ExportParams) (*Job, error) {
 			log.Printf("export %s wrote bundle %s (%d parts, %d blobs) to %s", job.ID, bundle.ID, len(bundle.Parts), bundle.Blobs, sink.Describe())
 		}
 	}()
-	return job, nil
+	return &snapshot, nil
 }
 
 func (m *Manager) progress(job *Job, phase string, done, total int, bytes int64) {
@@ -716,6 +718,8 @@ func (m *Manager) Import(p ImportParams) (*Job, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Snapshot for the caller before the goroutine can start mutating job.
+	snapshot := *job
 	go func() {
 		defer release()
 		rep, err := m.runImport(context.Background(), job, sink, source, p)
@@ -729,7 +733,7 @@ func (m *Manager) Import(p ImportParams) (*Job, error) {
 			log.Printf("import %s applied bundle %s (%d blobs, %d missing)", job.ID, rep.BundleID, rep.Blobs, rep.Missing)
 		}
 	}()
-	return job, nil
+	return &snapshot, nil
 }
 
 func (m *Manager) runImport(ctx context.Context, job *Job, sink Sink, source string, p ImportParams) (*ImportReport, error) {

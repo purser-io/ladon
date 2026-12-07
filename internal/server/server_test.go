@@ -1365,8 +1365,12 @@ func TestGarbageCollection(t *testing.T) {
 	if resp.StatusCode != 200 || string(data) != "content of keep.txt" {
 		t.Fatalf("referenced blob must survive gc: %d %q", resp.StatusCode, data)
 	}
+	wantBackend := `"backend":"local`
+	if os.Getenv("HF_TEST_S3_ENDPOINT") != "" {
+		wantBackend = `"backend":"s3`
+	}
 	resp, data = e.do(http.MethodGet, "/api/storage", admin, nil)
-	if resp.StatusCode != 200 || !strings.Contains(string(data), `"backend":"local`) || !strings.Contains(string(data), `"removed":1`) {
+	if resp.StatusCode != 200 || !strings.Contains(string(data), wantBackend) || !strings.Contains(string(data), `"removed":1`) {
 		t.Fatalf("storage info should carry the last run: %d %s", resp.StatusCode, data)
 	}
 	resp, data = e.do(http.MethodPost, "/api/storage/gc?dryRun=true&grace=0s", admin, nil)

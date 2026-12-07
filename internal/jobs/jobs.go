@@ -89,6 +89,8 @@ func (s *Store) Start(kind, target, label string, params interface{}, fn func(ct
 	s.jobs[j.ID] = j
 	s.order = append(s.order, j.ID)
 	s.trim()
+	// Snapshot for the caller before the goroutine can start mutating j.
+	snapshot := *j
 	s.mu.Unlock()
 
 	update := func(f func(*Job)) {
@@ -123,11 +125,11 @@ func (s *Store) Start(kind, target, label string, params interface{}, fn func(ct
 			j.Status = Done
 			j.Phase = "finished"
 		}
+		phase := j.Phase
 		s.mu.Unlock()
-		log.Printf("job %s (%s %s): %s", j.ID, kind, target, j.Phase)
+		log.Printf("job %s (%s %s): %s", j.ID, kind, target, phase)
 	}()
-	cp := *j
-	return &cp, nil
+	return &snapshot, nil
 }
 
 func (s *Store) trim() {

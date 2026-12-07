@@ -16,11 +16,29 @@ ARG RUNTIME_IMAGE=cgr.dev/chainguard/glibc-dynamic@sha256:cb7aa4681bef604e99ad3f
 ARG WOLFI_IMAGE=cgr.dev/chainguard/wolfi-base@sha256:05d24163df148be377275af8374c16523a1dc7e19bf4f1c689784791553c5e45
 
 # ---- vulnerability scanners ---------------------------------------------------
-# Trivy and Grype from Wolfi's packages, copied into the runtime image on
-# their own (Grype is static, Trivy needs only glibc). Their databases are downloaded at run
-# time into the data volume (about 6 GB).
+# Grype from Wolfi's packages; Trivy from the upstream release, because
+# Wolfi's package lags far behind and carries known-vulnerable dependencies
+# that fail the image scan. Both are copied into the runtime image on their
+# own (Grype is static, Trivy needs only glibc). Their databases are
+# downloaded at run time into the data volume (about 6 GB).
+# Bump TRIVY_VERSION and both checksums together (from the release's
+# trivy_<version>_checksums.txt).
 FROM ${WOLFI_IMAGE} AS scanners
-RUN apk add --no-cache trivy grype \
+ARG TARGETARCH
+ARG TRIVY_VERSION=0.77.0
+ARG TRIVY_SHA256_AMD64=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+ARG TRIVY_SHA256_ARM64=fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
+RUN apk add --no-cache grype curl \
+    && case "${TARGETARCH:-amd64}" in \
+         amd64) arch=64bit; sum="${TRIVY_SHA256_AMD64}" ;; \
+         arm64) arch=ARM64; sum="${TRIVY_SHA256_ARM64}" ;; \
+         *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+       esac \
+    && tarball="trivy_${TRIVY_VERSION}_Linux-${arch}.tar.gz" \
+    && curl -fsSL -o "/tmp/${tarball}" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${tarball}" \
+    && echo "${sum}  /tmp/${tarball}" | sha256sum -c - \
+    && tar -xzf "/tmp/${tarball}" -C /usr/bin trivy \
+    && rm "/tmp/${tarball}" \
     && trivy --version && grype version
 
 # ---- web UI -----------------------------------------------------------------
